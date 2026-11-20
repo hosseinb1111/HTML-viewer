@@ -70,14 +70,14 @@ main.noside #side{visibility:hidden}
 .hint{color:var(--fg3);padding:14px 12px;font-style:italic;font-family:var(--serif);font-size:14px}
 
 #view{display:flex;flex-direction:column;min-width:0;min-height:0}
-#tb{display:flex;align-items:center;gap:2px;height:40px;padding:0 8px;border-bottom:1px solid var(--bd);color:var(--fg2);flex:none}
+#tb{display:flex;align-items:center;gap:2px;height:40px;padding:0 8px;border-bottom:1px solid var(--bd);color:var(--fg2);flex:none;overflow-x:auto}
 #tb:empty{display:none}
 #tb .dim{padding:0 10px;font:11px var(--mono);color:var(--fg3)}
 .modes{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--bd);border-radius:9px;margin-right:8px}
 .modes .b{height:24px;padding:0 10px;border-radius:6px;font-size:12px}
 #content{flex:1;min-height:0;position:relative;overflow:auto}
 #content>*{animation:in .22s ease-out}
-#content.home{background:radial-gradient(700px 420px at 12% 0%,var(--acs),transparent 70%)}
+#content.homebg{background:radial-gradient(700px 420px at 12% 0%,var(--acs),transparent 70%)}
 @keyframes in{from{opacity:0;transform:translateY(4px)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
@@ -171,7 +171,20 @@ details.jn>summary::before{content:"+";display:inline-block;width:14px;color:var
 footer{display:flex;align-items:center;gap:18px;padding:0 14px;border-top:1px solid var(--bd);color:var(--fg3);font:11px var(--mono);white-space:nowrap;overflow:hidden}
 footer .r{margin-left:auto;overflow:hidden;text-overflow:ellipsis;color:var(--fg2)}
 #msg{color:var(--ac)}
-@media(max-width:720px){main{grid-template-columns:0 1fr}main #side{visibility:hidden}.q input{width:100px}.home{padding:32px 24px}}
+
+/* mobile: sidebar becomes an overlay toggled by the List button */
+@media(max-width:720px){
+  main{grid-template-columns:0 1fr}
+  main #side{visibility:hidden}
+  main.mshow #side{visibility:visible;position:fixed;z-index:40;top:46px;bottom:26px;left:0;width:min(320px,88vw);box-shadow:0 30px 60px -20px rgba(0,0,0,.5)}
+  #rs{display:none}
+  header{overflow-x:auto}
+  .mark{margin-right:8px}
+  .q input{width:90px}
+  .home{padding:32px 24px}
+  .split{grid-template-columns:1fr;grid-template-rows:1fr 1fr}
+  .split>:first-child{border-right:0;border-bottom:1px solid var(--bd)}
+}
 </style>
 </head>
 <body>
@@ -210,8 +223,14 @@ const fmtSize=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(n<10240?1:0)+' K':n<10
 const fmtDur=s=>{if(!isFinite(s))return'';s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return(h?h+':':'')+String(m).padStart(h?2:1,'0')+':'+String(x).padStart(2,'0')};
 const dirname=p=>p.includes('/')?p.slice(0,p.lastIndexOf('/')):'';
 const extOf=n=>{const m=/\.([^.\/]+)$/.exec(n);return m?m[1].toLowerCase():''};
-let msgT;const say=m=>{$('#msg').textContent=m;clearTimeout(msgT);msgT=setTimeout(()=>$('#msg').textContent='',2000)};
+let msgT;const say=m=>{$('#msg').textContent=m;clearTimeout(msgT);msgT=setTimeout(()=>$('#msg').textContent='',2600)};
 const tabKey=ev=>{if(ev.key==='Tab'){ev.preventDefault();const t=ev.target;t.setRangeText('  ',t.selectionStart,t.selectionEnd,'end');t.dispatchEvent(new Event('input'))}};
+const isMobile=()=>matchMedia('(max-width:720px)').matches;
+
+async function copyText(t){
+  try{await navigator.clipboard.writeText(t)}
+  catch{const ta=document.createElement('textarea');ta.value=t;ta.style.cssText='position:fixed;opacity:0;top:0;left:0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy')}catch{}ta.remove()}
+}
 
 const EXT={html:'html',htm:'html',xhtml:'html',
 css:'code',scss:'code',less:'code',js:'code',mjs:'code',cjs:'code',jsx:'code',ts:'code',tsx:'code',vue:'code',py:'code',rb:'code',php:'code',java:'code',kt:'code',swift:'code',c:'code',h:'code',cpp:'code',hpp:'code',cc:'code',cs:'code',go:'code',rs:'code',sh:'code',bash:'code',zsh:'code',ps1:'code',sql:'code',xml:'code',yaml:'code',yml:'code',toml:'code',ini:'code',env:'code',conf:'code',lua:'code',r:'code',dart:'code',
@@ -220,6 +239,12 @@ json:'json',jsonc:'json',map:'json',md:'md',markdown:'md',mdx:'md',csv:'table',t
 png:'image',jpg:'image',jpeg:'image',gif:'image',webp:'image',bmp:'image',ico:'image',avif:'image',svg:'svg',
 mp4:'video',webm:'video',mov:'video',m4v:'video',ogv:'video',mp3:'audio',wav:'audio',flac:'audio',m4a:'audio',aac:'audio',ogg:'audio',opus:'audio',
 pdf:'pdf',ttf:'font',otf:'font',woff:'font',woff2:'font'};
+/* explicit MIME types: browsers often leave File.type empty (or wrong) which breaks blob URLs, data URLs and new tabs */
+const MIME={html:'text/html',htm:'text/html',xhtml:'application/xhtml+xml',css:'text/css',js:'text/javascript',mjs:'text/javascript',cjs:'text/javascript',
+json:'application/json',jsonc:'application/json',map:'application/json',md:'text/markdown',markdown:'text/markdown',txt:'text/plain',csv:'text/csv',tsv:'text/tab-separated-values',xml:'application/xml',
+png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',webp:'image/webp',bmp:'image/bmp',ico:'image/x-icon',avif:'image/avif',svg:'image/svg+xml',
+mp4:'video/mp4',webm:'video/webm',mov:'video/quicktime',m4v:'video/mp4',ogv:'video/ogg',mp3:'audio/mpeg',wav:'audio/wav',flac:'audio/flac',m4a:'audio/mp4',aac:'audio/aac',ogg:'audio/ogg',opus:'audio/ogg',
+pdf:'application/pdf',ttf:'font/ttf',otf:'font/otf',woff:'font/woff',woff2:'font/woff2'};
 const KC={html:'#e8734a',code:'#5b9cf5',text:'#9a9a9a',json:'#a3c85a',md:'#b48ef0',table:'#4cbf7a',image:'#ea6fa3',svg:'#f088b9',video:'#ef5f6f',audio:'#3bbcae',pdf:'#e05555',font:'#f27b8f',bin:'#7a7a7a'};
 const LANGOF={js:'js',mjs:'js',cjs:'js',jsx:'js',ts:'js',tsx:'js',vue:'html',php:'js',dart:'js',py:'py',rb:'py',lua:'py',r:'py',c:'c',h:'c',cpp:'c',hpp:'c',cc:'c',cs:'c',swift:'c',kt:'c',java:'java',go:'go',rs:'rs',sh:'sh',bash:'sh',zsh:'sh',ps1:'sh',env:'conf',sql:'sql',json:'json',jsonc:'json',map:'json',css:'css',scss:'css',less:'css',html:'html',htm:'html',xhtml:'html',xml:'html',svg:'html',yaml:'conf',yml:'conf',toml:'conf',ini:'conf',conf:'conf',gitignore:'conf'};
 
@@ -298,6 +323,7 @@ function mdInline(s){
 function md(src){
   const lines=src.replace(/\r\n?/g,'\n').split('\n');let out='',i=0,m;
   const isBlock=l=>/^(#{1,6}\s|```|>|\s*[-*+]\s|\s*\d+\.\s|\s*\|)/.test(l)||/^\s*([-*_])(\s*\1){2,}\s*$/.test(l);
+  const indentOf=l=>l.match(/^\s*/)[0].length;
   const ALIAS={javascript:'js',typescript:'js',python:'py',bash:'sh',shell:'sh',console:'sh',cpp:'c',csharp:'c',rust:'rs',golang:'go'};
   while(i<lines.length){
     const l=lines[i];
@@ -306,8 +332,15 @@ function md(src){
     if((m=/^(#{1,6})\s+(.*)/.exec(l))){out+=`<h${m[1].length}>${mdInline(m[2].replace(/\s#+$/,''))}</h${m[1].length}>`;i++;continue}
     if(/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)){out+='<hr>';i++;continue}
     if(/^\s*>/.test(l)){let buf=[];while(i<lines.length&&/^\s*>/.test(lines[i]))buf.push(lines[i++].replace(/^\s*>\s?/,''));out+=`<blockquote>${md(buf.join('\n'))}</blockquote>`;continue}
-    if(/^\s*[-*+]\s+/.test(l)||/^\s*\d+\.\s+/.test(l)){const ol=/^\s*\d+\./.test(l);const re=ol?/^\s*\d+\.\s+/:/^\s*[-*+]\s+/;const items=[];
-      while(i<lines.length&&re.test(lines[i])){let it=lines[i++].replace(re,''),sub=[];while(i<lines.length&&/^\s{2,}\S/.test(lines[i])&&!re.test(lines[i]))sub.push(lines[i++].replace(/^\s{2}/,''));items.push([it,sub.join('\n')])}
+    if(/^\s*[-*+]\s+/.test(l)||/^\s*\d+\.\s+/.test(l)){
+      const ol=/^\s*\d+\./.test(l);const ind=indentOf(l);
+      /* items must sit at exactly this indent, so deeper bullets nest instead of flattening */
+      const re=new RegExp('^\\s{'+ind+'}'+(ol?'\\d+\\.':'[-*+]')+'\\s+');const items=[];
+      while(i<lines.length&&re.test(lines[i])){
+        let it=lines[i++].replace(re,''),sub=[];
+        while(i<lines.length&&/\S/.test(lines[i])&&indentOf(lines[i])>ind&&!re.test(lines[i]))sub.push(lines[i++].slice(ind));
+        items.push([it,sub.join('\n')]);
+      }
       out+=`<${ol?'ol':'ul'}>`+items.map(([it,sub])=>{const task=/^\[([ xX])\]\s+/.exec(it);const inner=(task?`<input type="checkbox" disabled ${task[1]!==' '?'checked':''}> `+mdInline(it.slice(task[0].length)):mdInline(it))+(sub?md(sub):'');return`<li${task?' class="task"':''}>${inner}</li>`}).join('')+`</${ol?'ol':'ul'}>`;continue}
     if(/^\s*\|.*\|\s*$/.test(l)&&i+1<lines.length&&/^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(lines[i+1])){
       const cells=r=>r.trim().replace(/^\||\|$/g,'').split('|').map(c=>c.trim());const head=cells(l);const al=cells(lines[i+1]).map(a=>/^:-+:$/.test(a)?'center':/-+:$/.test(a)?'right':'left');i+=2;const rows=[];
@@ -320,17 +353,18 @@ function md(src){
 }
 
 /* ---------- state ---------- */
-const prefs=JSON.parse(localStorage.getItem('viewer-prefs')||'{}');
-const save=()=>localStorage.setItem('viewer-prefs',JSON.stringify(prefs));
+let prefs={};try{prefs=JSON.parse(localStorage.getItem('viewer-prefs')||'{}')}catch{}
+const save=()=>{try{localStorage.setItem('viewer-prefs',JSON.stringify(prefs))}catch{}};
 document.documentElement.dataset.theme=prefs.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');
 let files=[],cur=null,nextId=1,filter='',seq=0;
 
 class Entry{
   constructor(file,path){this.id=nextId++;this.file=file;this.path=path.replace(/^\/+/,'');this.name=file.name;this.size=file.size;this.mtime=file.lastModified;this.dirty=false;this._type()}
-  _type(){this.ext=extOf(this.name);this.kind=EXT[this.ext]||'bin';this.lang=LANGOF[this.ext];this.mime=this.file.type}
-  get url(){return this._url||(this._url=URL.createObjectURL(this.file))}
+  _type(){this.ext=extOf(this.name);this.kind=EXT[this.ext]||'bin';this.lang=LANGOF[this.ext];this.mime=MIME[this.ext]||this.file.type||'application/octet-stream'}
+  /* blob URL with a guaranteed MIME type, so images/svg/pdf/video/new-tab all work */
+  get url(){return this._url||(this._url=URL.createObjectURL(new Blob([this.file],{type:this.mime})))}
   async text(){if(this._text==null)this._text=await this.file.text();return this._text}
-  async dataURL(){if(!this._data)this._data=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(this.file)});return this._data}
+  async dataURL(){if(!this._data){const b=new Blob([this.file],{type:this.mime});this._data=await new Promise((r,j)=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.onerror=()=>j(fr.error);fr.readAsDataURL(b)})}return this._data}
   async isText(){if(this._isText!=null)return this._isText;const b=new Uint8Array(await this.file.slice(0,8192).arrayBuffer());let ok=!b.includes(0);if(ok){try{new TextDecoder('utf-8',{fatal:true}).decode(b.slice(0,Math.max(0,b.length-4)))}catch{ok=false}}return this._isText=ok}
   revoke(){if(this._url)URL.revokeObjectURL(this._url);this._url=null;this._data=null}
   setText(t){this.revoke();this.file=new File([t],this.name,{type:this.file.type||'text/plain',lastModified:Date.now()});this._text=t;this._isText=true;this.size=this.file.size;this.mtime=this.file.lastModified;this.dirty=true}
@@ -341,17 +375,41 @@ function addFiles(list){
   const added=[];
   for(const{file,path}of list){if(!file)continue;const e=new Entry(file,path);const ix=files.findIndex(f=>f.path===e.path);if(ix>=0){files[ix].revoke();files[ix]=e}else files.push(e);added.push(e)}
   sortFiles();renderList();setStatus();
-  if(added.length){open(added.find(f=>/^index\.html?$/i.test(f.name))||added[0]);say(`added ${added.length}`)}
+  if(added.length){openFile(added.find(f=>/^index\.html?$/i.test(f.name))||added[0]);say(`added ${added.length}`)}
 }
 function newHtml(){
   let n=1,name='untitled.html';while(files.some(f=>f.path===name))name=`untitled-${++n}.html`;
   const t='<!doctype html>\n<html>\n<head>\n  <meta charset="utf-8">\n  <title>Untitled</title>\n  <style>\n    body { font-family: sans-serif; margin: 2rem; }\n  </style>\n</head>\n<body>\n  <h1>Hello</h1>\n</body>\n</html>\n';
   const e=new Entry(new File([t],name,{type:'text/html',lastModified:Date.now()}),name);e.dirty=true;
-  files.push(e);sortFiles();renderList();setStatus();open(e,'edit');
+  files.push(e);sortFiles();renderList();setStatus();openFile(e,'edit');
 }
 const findByPath=p=>{p=p.replace(/^\/+/,'');let e=files.find(f=>f.path===p);if(e)return e;const lp=p.toLowerCase();e=files.find(f=>f.path.toLowerCase()===lp);if(e)return e;return files.filter(f=>f.path.toLowerCase().endsWith('/'+lp)).sort((a,b)=>a.path.length-b.path.length)[0]};
 function resolvePath(base,rel){rel=rel.split(/[?#]/)[0];try{rel=decodeURIComponent(rel)}catch{}const parts=rel.startsWith('/')?[]:base?base.split('/'):[];for(const s of rel.replace(/^\/+/,'').split('/')){if(s==='..')parts.pop();else if(s!=='.'&&s!=='')parts.push(s)}return parts.join('/')}
-const download=e=>{const a=document.createElement('a');a.href=e.url;a.download=e.name;a.click();e.dirty=false;renderList();say('saved')};
+const download=e=>{const a=document.createElement('a');a.href=e.url;a.download=e.name;a.style.display='none';document.body.appendChild(a);a.click();setTimeout(()=>a.remove(),0);e.dirty=false;renderList();say('saved')};
+
+/* ---------- open in new tab ---------- */
+const mkBlobUrl=(s,t)=>URL.createObjectURL(new Blob([s],{type:t}));
+async function mdPage(e){
+  const css='body{font:16px/1.7 Georgia,"Iowan Old Style",serif;max-width:740px;margin:40px auto;padding:0 20px;color:#1c1b18}pre{background:#f3f0ea;padding:12px 14px;overflow:auto;border-radius:8px}code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9em}img{max-width:100%}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:5px 10px}blockquote{margin:1em 0;padding:.1em 1em;border-left:3px solid #b7472a;color:#555}';
+  const d=new DOMParser().parseFromString(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(e.name)}</title><style>${css}</style><body>${md(await e.text())}`,'text/html');
+  for(const img of d.querySelectorAll('img')){const s=img.getAttribute('src');if(s&&!/^(https?:|data:|#)/i.test(s)){const f=findByPath(resolvePath(dirname(e.path),s));if(f)img.setAttribute('src',await f.dataURL())}}
+  return'<!doctype html>\n'+d.documentElement.outerHTML;
+}
+/* builds a URL that a fresh browser tab can load for any file kind */
+async function tabUrl(e){
+  if(e.kind==='html')return mkBlobUrl(await inlineAssets(await e.text(),e),'text/html;charset=utf-8');
+  if(e.kind==='md')return mkBlobUrl(await mdPage(e),'text/html;charset=utf-8');
+  if(['code','text','json','table'].includes(e.kind)||(e.kind==='bin'&&await e.isText()))return mkBlobUrl(await e.text(),'text/plain;charset=utf-8');
+  return e.url;
+}
+/* the tab is opened synchronously (keeps the click's user-activation, avoids popup blockers), then filled in */
+async function openInTab(e){
+  const w=window.open('about:blank','_blank');
+  if(!w){say('popup blocked — allow popups for this page');return}
+  try{w.document.title='opening…'}catch{}
+  try{w.location.href=await tabUrl(e)}
+  catch(err){console.error(err);try{w.close()}catch{}say('could not open: '+err.message)}
+}
 
 /* ---------- sidebar ---------- */
 const visible=()=>{const f=filter.toLowerCase();return files.filter(e=>!f||e.path.toLowerCase().includes(f))};
@@ -363,8 +421,8 @@ function renderList(){
   L.innerHTML=rs+shown.map(e=>`<div class="fi${e===cur?' on':''}" data-id="${e.id}" title="${esc(e.path)}">${dot(e.kind)}<span class="nm">${esc(e.name)}${e.dirty?'<span class="dirty">•</span>':''}${dirname(e.path)?`<span class="dir">${esc(dirname(e.path))}</span>`:''}</span><span class="sz">${fmtSize(e.size)}</span><button class="x" data-x="${e.id}" title="remove">×</button></div>`).join('');
   bindResize();const s=L.querySelector('.on');if(s)s.scrollIntoView({block:'nearest'});
 }
-$('#side').onclick=e=>{const x=e.target.closest('[data-x]');if(x){removeFile(+x.dataset.x);return}const it=e.target.closest('.fi');if(it)open(files.find(f=>f.id===+it.dataset.id))};
-function removeFile(id){const ix=files.findIndex(f=>f.id===id);if(ix<0)return;const[e]=files.splice(ix,1);e.revoke();if(cur===e){cur=null;const n=files[Math.min(ix,files.length-1)];n?open(n):showEmpty()}renderList();setStatus()}
+$('#side').onclick=e=>{const x=e.target.closest('[data-x]');if(x){removeFile(+x.dataset.x);return}const it=e.target.closest('.fi');if(it)openFile(files.find(f=>f.id===+it.dataset.id))};
+function removeFile(id){const ix=files.findIndex(f=>f.id===id);if(ix<0)return;const[e]=files.splice(ix,1);e.revoke();if(cur===e){cur=null;const n=files[Math.min(ix,files.length-1)];n?openFile(n):showEmpty()}renderList();setStatus()}
 $('#q').oninput=e=>{filter=e.target.value;renderList()};
 function setStatus(extra){
   $('#stL').textContent=files.length?`${files.length} file${files.length!==1?'s':''} · ${fmtSize(files.reduce((a,f)=>a+f.size,0))}`:'';
@@ -386,12 +444,12 @@ const common=`<button class="b" id="bRename">Rename</button><button class="b" id
 const cp=`<button class="b" id="bCp">Copy</button>`,tab=`<button class="b" id="bTab">Open in tab</button>`;
 function bindCommon(e,modeFn){
   const dl=$('#bDl');if(dl)dl.onclick=()=>download(e);
-  const c=$('#bCp');if(c)c.onclick=async()=>{await navigator.clipboard.writeText(await e.text());say('copied')};
-  const rn=$('#bRename');if(rn)rn.onclick=()=>{const n=prompt('New name',e.name);if(n&&n.trim()&&n.trim()!==e.name){e.rename(n.trim());sortFiles();renderList();open(e,modeFn&&modeFn())}};
-  const nt=$('#bTab');if(nt)nt.onclick=()=>window.open(e.url);
+  const c=$('#bCp');if(c)c.onclick=async()=>{await copyText(await e.text());say('copied')};
+  const rn=$('#bRename');if(rn)rn.onclick=()=>{const n=prompt('New name',e.name);if(n&&n.trim()&&n.trim()!==e.name){e.rename(n.trim());sortFiles();renderList();openFile(e,modeFn&&modeFn())}};
+  const nt=$('#bTab');if(nt)nt.onclick=()=>openInTab(e);
 }
 function showEmpty(){
-  TB.innerHTML='';C.className='home';
+  TB.innerHTML='';C.className='homebg';
   C.innerHTML=`<div class="home">
     <h1>Drop <em>anything</em> here.</h1>
     <p>Files, folders, pasted text, screenshots. HTML renders with its local scripts, styles and images resolved; text files can be edited in place. Nothing leaves this tab.</p>
@@ -417,8 +475,9 @@ function mountEditor(e,after){
   ta.oninput=()=>{clearTimeout(tm);tm=setTimeout(()=>{e.setText(ta.value);renderList();setStatus();after&&after()},300)};
   ta.onkeydown=tabKey;return ta;
 }
-async function open(e,force){
+async function openFile(e,force){
   if(!e)return;cur=e;const my=++seq;renderList();setStatus();C.onclick=null;C.className='';
+  main.classList.remove('mshow');
   C.innerHTML='';TB.innerHTML='';
   let kind=e.kind;if(kind==='bin'&&await e.isText())kind='text';
   if(my!==seq)return;
@@ -438,7 +497,8 @@ async function open(e,force){
       default:await viewHex(e);
     }
   }catch(err){console.error(err);C.innerHTML=`<div class="note">could not display: ${esc(err.message)}</div>`}
-  if(my===seq)bindCommon(e);
+  /* views with a mode switch bind their own toolbar (so Rename keeps the mode); the rest bind here */
+  if(my===seq&&['image','video','audio','pdf','font','bin'].includes(kind))bindCommon(e);
 }
 const lineInfo=t=>`${t.split('\n').length} lines`;
 
@@ -450,7 +510,7 @@ function codeHTML(text,lang){
 }
 async function viewCode(e,force){
   let mode=force||'view';
-  tb(modes('m',['view','edit'],mode)+`<span class="sp"></span><button class="b ${prefs.wrap?'on':''}" id="bWrap">Wrap</button>`+cp+common);
+  tb(modes('m',['view','edit'],mode)+`<span class="sp"></span><button class="b ${prefs.wrap?'on':''}" id="bWrap">Wrap</button>`+tab+cp+common);
   const render=async()=>{const t=await e.text();if(mode==='edit')mountEditor(e);else C.innerHTML=codeHTML(t,e.lang);setStatus(lineInfo(t))};
   bindModes('m',v=>{mode=v;render()});
   $('#bWrap').onclick=()=>{prefs.wrap=!prefs.wrap;save();$('#bWrap').classList.toggle('on',prefs.wrap);C.querySelectorAll('.code').forEach(c=>c.classList.toggle('wrap',prefs.wrap))};
@@ -467,8 +527,13 @@ async function inlineAssets(html,entry,depth=0){
   for(const el of doc.querySelectorAll('img[srcset],source[srcset]')){const parts=[];for(const p of el.getAttribute('srcset').split(',')){const[u,...r]=p.trim().split(/\s+/);const d=await get(u);parts.push([d||u,...r].join(' '))}el.setAttribute('srcset',parts.join(', '))}
   for(const st of doc.querySelectorAll('style'))st.textContent=await cssRewrite(st.textContent,entry,depth+1);
   for(const el of doc.querySelectorAll('[style*="url("]'))el.setAttribute('style',await cssRewrite(el.getAttribute('style'),entry,depth+1));
-  for(const a of doc.querySelectorAll('a[href]')){const h=a.getAttribute('href');if(!skip(h)){const t=findByPath(resolvePath(dirname(entry.path),h));if(t){a.setAttribute('data-open',t.id);a.setAttribute('href','#')}}}
-  const s=doc.createElement('script');s.textContent=`document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[data-open]');if(a){e.preventDefault();parent.postMessage({open:+a.dataset.open},'*')}})`;doc.body.appendChild(s);
+  for(const a of doc.querySelectorAll('a[href]')){const h=a.getAttribute('href');if(!skip(h)){const t=findByPath(resolvePath(dirname(entry.path),h));if(t){a.setAttribute('data-open',t.id);a.setAttribute('href','#');a.removeAttribute('target')}}}
+  /* link router: works inside the preview iframe (talks to parent) AND in a standalone tab (talks to opener) */
+  const s=doc.createElement('script');
+  s.textContent=`(function(){var top=window.top===window;var host=top?window.opener:window.parent;
+document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[data-open]');if(!a)return;e.preventDefault();if(!host)return;host.postMessage(top?{tabOpen:+a.dataset.open}:{open:+a.dataset.open},'*')});
+window.addEventListener('message',function(e){if(e.data&&e.data.go)location.href=e.data.go});})();`;
+  doc.body.appendChild(s);
   return'<!DOCTYPE html>\n'+doc.documentElement.outerHTML;
 }
 async function cssRewrite(css,from,depth){
@@ -479,11 +544,18 @@ async function cssRewrite(css,from,depth){
   return out+css.slice(last);
 }
 const cssToData=async(css,from,depth)=>'data:text/css;charset=utf-8,'+encodeURIComponent(await cssRewrite(css,from,depth));
-addEventListener('message',e=>{if(e.data&&e.data.open){const t=files.find(f=>f.id===e.data.open);if(t)open(t)}});
+addEventListener('message',async ev=>{
+  const d=ev.data;if(!d||typeof d!=='object')return;
+  if(d.open){const t=files.find(f=>f.id===d.open);if(t)openFile(t)}
+  else if(d.tabOpen){ /* a link was clicked inside a standalone tab: build the target and send its URL back */
+    const t=files.find(f=>f.id===d.tabOpen);if(!t||!ev.source)return;
+    try{ev.source.postMessage({go:await tabUrl(t)},'*')}catch(err){console.error(err)}
+  }
+});
 
 async function viewHtml(e,force){
   let mode=force||prefs.htmlMode||'preview',srcdoc=null,tm;
-  tb(modes('m',['preview','source','edit'],mode)+`<span class="sp"></span><button class="b" id="bHtmlTab">Open in tab</button>`+cp+common);
+  tb(modes('m',['preview','source','edit'],mode)+`<span class="sp"></span>`+tab+cp+common);
   const frame='<iframe class="pv" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-pointer-lock" title="preview"></iframe>';
   const load=async fr=>{srcdoc=await inlineAssets(await e.text(),e);if(cur===e&&fr.isConnected)fr.srcdoc=srcdoc};
   const render=async()=>{
@@ -496,7 +568,6 @@ async function viewHtml(e,force){
     await load(fr);
   };
   bindModes('m',v=>{mode=v;if(v!=='edit'){prefs.htmlMode=v;save()}render()});
-  $('#bHtmlTab').onclick=async()=>{if(!srcdoc)srcdoc=await inlineAssets(await e.text(),e);window.open(URL.createObjectURL(new Blob([srcdoc],{type:'text/html'})))};
   bindCommon(e,()=>mode);await render();
 }
 
@@ -511,11 +582,11 @@ function jsonTree(v,key,depth){
 }
 async function viewJson(e,force){
   let mode=force||prefs.jsonMode||'tree';
-  tb(modes('m',['tree','raw','formatted','edit'],mode)+`<span class="sp"></span><span class="dim" id="jErr"></span>`+cp+common);
+  tb(modes('m',['tree','raw','formatted','edit'],mode)+`<span class="sp"></span><span class="dim" id="jErr"></span>`+tab+cp+common);
   const render=async()=>{
     const t=await e.text();let data,err=null;try{data=JSON.parse(t)}catch(x){err=x.message}
     $('#jErr').textContent=err?'invalid json: '+err:'';setStatus(lineInfo(t));
-    if(mode==='edit')mountEditor(e);
+    if(mode==='edit')mountEditor(e,()=>{try{JSON.parse(e._text);$('#jErr').textContent=''}catch(x){$('#jErr').textContent='invalid json: '+x.message}});
     else if(mode==='tree'&&!err&&t.length<2e6)C.innerHTML=`<div class="jtree">${jsonTree(data,undefined,0)}</div>`;
     else if(mode==='formatted'&&!err)C.innerHTML=codeHTML(JSON.stringify(data,null,2),'json');
     else C.innerHTML=codeHTML(t,'json');
@@ -526,14 +597,14 @@ async function viewJson(e,force){
 /* markdown */
 async function viewMd(e,force){
   let mode=force||prefs.mdMode||'rendered';
-  tb(modes('m',['rendered','source','edit'],mode)+`<span class="sp"></span>`+cp+common);
+  tb(modes('m',['rendered','source','edit'],mode)+`<span class="sp"></span>`+tab+cp+common);
   const render=async()=>{
     const t=await e.text();setStatus(`${t.split(/\s+/).filter(Boolean).length} words`);
     if(mode==='edit'){mountEditor(e);return}
     if(mode==='source'){C.innerHTML=codeHTML(t);return}
     C.innerHTML=`<div class="doc">${md(t)}</div>`;
     C.querySelectorAll('img').forEach(img=>{const s=img.getAttribute('src');if(s&&!/^(https?:|data:|#)/.test(s)){const f=findByPath(resolvePath(dirname(e.path),s));if(f)img.src=f.url}});
-    C.querySelectorAll('a[href]').forEach(a=>{const h=a.getAttribute('href');if(h&&!/^(https?:|mailto:|#)/.test(h)){const f=findByPath(resolvePath(dirname(e.path),h));if(f)a.onclick=ev=>{ev.preventDefault();open(f)}}});
+    C.querySelectorAll('a[href]').forEach(a=>{const h=a.getAttribute('href');if(h&&!/^(https?:|mailto:|#)/.test(h)){const f=findByPath(resolvePath(dirname(e.path),h));if(f)a.onclick=ev=>{ev.preventDefault();openFile(f)}}});
   };
   bindModes('m',v=>{mode=v;if(v!=='edit'){prefs.mdMode=v;save()}render()});bindCommon(e,()=>mode);await render();
 }
@@ -542,7 +613,7 @@ async function viewMd(e,force){
 function parseCSV(t,d){const rows=[];let row=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}else{if(c==='"')q=true;else if(c===d){row.push(f);f=''}else if(c==='\n'){row.push(f);rows.push(row);row=[];f=''}else if(c!=='\r')f+=c}}if(f!==''||row.length){row.push(f);rows.push(row)}return rows}
 async function viewTable(e,force){
   let mode=force||'table';const MAX=3000;
-  tb(modes('m',['table','raw','edit'],mode)+`<span class="sp"></span>`+cp+common);
+  tb(modes('m',['table','raw','edit'],mode)+`<span class="sp"></span>`+tab+cp+common);
   const render=async()=>{
     const t=await e.text();
     if(mode==='edit'){mountEditor(e);return}
@@ -562,7 +633,11 @@ function viewImage(e,extra=''){
   const iw=$('#iw'),im=$('#im');im.src=e.url;
   const apply=()=>{im.style.transform=`translate(calc(-50% + ${x}px),calc(-50% + ${y}px)) scale(${s})`;$('#zP').textContent=Math.round(s*100)+'%'};
   const fit=()=>{if(!nw)return;const r=iw.getBoundingClientRect();s=Math.min((r.width-48)/nw,(r.height-48)/nh,1);x=y=0;apply()};
-  im.onload=()=>{nw=im.naturalWidth;nh=im.naturalHeight;setStatus(`${nw} × ${nh}`);fit()};
+  im.onload=()=>{
+    /* SVGs without width/height report 0×0; give them a sane size so they are visible */
+    if(!im.naturalWidth){nw=512;nh=512;im.style.width=nw+'px';im.style.height=nh+'px'}else{nw=im.naturalWidth;nh=im.naturalHeight}
+    setStatus(`${nw} × ${nh}`);fit()};
+  im.onerror=()=>{C.innerHTML=`<div class="note">could not decode this image</div>`};
   const zoom=(k,cx,cy)=>{const r=iw.getBoundingClientRect();const px=cx===undefined?0:cx-r.left-r.width/2,py=cy===undefined?0:cy-r.top-r.height/2;const ns=Math.min(64,Math.max(.02,s*k));x=px-(px-x)*(ns/s);y=py-(py-y)*(ns/s);s=ns;apply()};
   iw.addEventListener('wheel',ev=>{ev.preventDefault();zoom(Math.exp(-ev.deltaY*.0015),ev.clientX,ev.clientY)},{passive:false});
   let drag=null;iw.onpointerdown=ev=>{drag={x:ev.clientX-x,y:ev.clientY-y};iw.setPointerCapture(ev.pointerId);iw.classList.add('grab')};
@@ -574,7 +649,7 @@ async function viewSvg(e,force){
   let mode=force||'rendered';
   const go=async()=>{
     if(mode==='rendered')viewImage(e,modes('m',['rendered','source','edit'],mode));
-    else{tb(modes('m',['rendered','source','edit'],mode)+`<span class="sp"></span>`+cp+common);if(mode==='edit')mountEditor(e);else C.innerHTML=codeHTML(await e.text(),'html')}
+    else{tb(modes('m',['rendered','source','edit'],mode)+`<span class="sp"></span>`+tab+cp+common);if(mode==='edit')mountEditor(e);else C.innerHTML=codeHTML(await e.text(),'html')}
     bindModes('m',v=>{mode=v;go()});bindCommon(e,()=>mode);
   };
   await go();
@@ -582,7 +657,7 @@ async function viewSvg(e,force){
 
 /* media, pdf, font, hex */
 function viewVideo(e){tb(`<span class="sp"></span>`+tab+common);C.innerHTML=`<div class="media"><video controls autoplay src="${e.url}"></video></div>`;const v=C.querySelector('video');v.onloadedmetadata=()=>setStatus(`${v.videoWidth} × ${v.videoHeight}, ${fmtDur(v.duration)}`)}
-function viewAudio(e){tb(`<span class="sp"></span>`+common);C.innerHTML=`<div class="media"><audio controls autoplay src="${e.url}"></audio></div>`;const a=C.querySelector('audio');a.onloadedmetadata=()=>setStatus(fmtDur(a.duration))}
+function viewAudio(e){tb(`<span class="sp"></span>`+tab+common);C.innerHTML=`<div class="media"><audio controls autoplay src="${e.url}"></audio></div>`;const a=C.querySelector('audio');a.onloadedmetadata=()=>setStatus(fmtDur(a.duration))}
 function viewPdf(e){tb(`<span class="sp"></span>`+tab+common);C.innerHTML=`<iframe class="pv" src="${e.url}" title="pdf"></iframe>`}
 async function viewFont(e){
   const fam='f'+e.id;try{const ff=new FontFace(fam,`url(${e.url})`);await ff.load();document.fonts.add(ff)}catch(x){C.innerHTML=`<div class="note">could not load font: ${esc(x.message)}</div>`;return}
@@ -610,8 +685,8 @@ function palRender(){const q=pq.value.trim();
 function palDraw(){pl.innerHTML=pres.map((r,i)=>`<div class="pi${i===pi?' on':''}" data-i="${i}">${dot(r.f.kind)}<span>${hlPath(r.f.path,r.m&&r.m.idx)}</span><small>${fmtSize(r.f.size)}</small></div>`).join('')||`<div class="pn">${files.length?'nothing matches':'no files loaded'}</div>`;
   const o=pl.querySelector('.on');if(o)o.scrollIntoView({block:'nearest'})}
 pq.oninput=palRender;
-pq.onkeydown=ev=>{if(ev.key==='ArrowDown'){ev.preventDefault();pi=Math.min(pres.length-1,pi+1);palDraw()}else if(ev.key==='ArrowUp'){ev.preventDefault();pi=Math.max(0,pi-1);palDraw()}else if(ev.key==='Enter'){if(pres[pi]){open(pres[pi].f);palClose()}}else if(ev.key==='Escape')palClose()};
-pl.onclick=ev=>{const it=ev.target.closest('.pi');if(it){open(pres[+it.dataset.i].f);palClose()}};
+pq.onkeydown=ev=>{if(ev.key==='ArrowDown'){ev.preventDefault();pi=Math.min(pres.length-1,pi+1);palDraw()}else if(ev.key==='ArrowUp'){ev.preventDefault();pi=Math.max(0,pi-1);palDraw()}else if(ev.key==='Enter'){if(pres[pi]){openFile(pres[pi].f);palClose()}}else if(ev.key==='Escape')palClose()};
+pl.onclick=ev=>{const it=ev.target.closest('.pi');if(it){openFile(pres[+it.dataset.i].f);palClose()}};
 pal.onclick=ev=>{if(ev.target===pal)palClose()};
 $('#bPal').onclick=palOpen;
 
@@ -644,7 +719,7 @@ document.addEventListener('paste',ev=>{
 
 /* ---------- ui ---------- */
 if(prefs.noside)main.classList.add('noside');
-$('#bSide').onclick=()=>{prefs.noside=main.classList.toggle('noside');save()};
+$('#bSide').onclick=()=>{if(isMobile())main.classList.toggle('mshow');else{prefs.noside=main.classList.toggle('noside');save()}};
 const themeBtn=()=>$('#bTheme').textContent=document.documentElement.dataset.theme==='dark'?'Light':'Dark';
 $('#bTheme').onclick=()=>{const h=document.documentElement;h.dataset.theme=h.dataset.theme==='dark'?'light':'dark';prefs.theme=h.dataset.theme;save();themeBtn()};themeBtn();
 document.addEventListener('keydown',ev=>{
@@ -656,7 +731,7 @@ document.addEventListener('keydown',ev=>{
   else if(mod&&k==='s'){ev.preventDefault();if(cur)download(cur)}
   else if(ev.key==='/'&&!typing){ev.preventDefault();$('#q').focus();$('#q').select()}
   else if(ev.key==='Escape'&&typing){ev.target.blur();if(ev.target.id==='q'){ev.target.value='';filter='';renderList()}}
-  else if((ev.key==='ArrowDown'||ev.key==='ArrowUp')&&!typing&&files.length){ev.preventDefault();const vis=visible();if(!vis.length)return;let i=vis.indexOf(cur);i=ev.key==='ArrowDown'?Math.min(vis.length-1,i+1):Math.max(0,i-1);open(vis[i])}
+  else if((ev.key==='ArrowDown'||ev.key==='ArrowUp')&&!typing&&files.length){ev.preventDefault();const vis=visible();if(!vis.length)return;let i=vis.indexOf(cur);i=ev.key==='ArrowDown'?Math.min(vis.length-1,i+1):Math.max(0,i-1);openFile(vis[i])}
   else if(ev.key==='Delete'&&!typing&&cur)removeFile(cur.id);
 });
 addEventListener('beforeunload',ev=>{if(files.some(f=>f.dirty))ev.preventDefault()});
